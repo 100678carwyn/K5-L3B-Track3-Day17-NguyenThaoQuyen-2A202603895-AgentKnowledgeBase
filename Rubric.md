@@ -33,7 +33,9 @@ Phần "test pass" chấm bằng `pytest -q` trên repo của bạn. Phần còn
 | Bonus | Điểm | Điều kiện |
 |---|---|---|
 | Graph thắng có lý do | +5 | `graph` hoặc `hybrid` hơn `flat` ≥ 15 điểm phần trăm trên nhóm `multi_hop + cross_component + conflict`, kèm giải thích bằng câu cụ thể |
-| Global summaries | +5 | Thêm tóm tắt cộng đồng kiểu GraphRAG (ví dụ Louvain, tóm tắt từng cộng đồng) và đo trên câu `aggregation` |
+| Global summaries | +5 | Thêm tóm tắt cộng đồng kiểu GraphRAG (ví dụ Louvain, tóm tắt từng cộng đồng) và đo trên câu `aggregation` (tham khảo Global search của Microsoft GraphRAG, arXiv:2404.16130) |
+
+Các stretch goal khác trong README (router, `SIMILAR_TO`, entity resolution, …) không cộng điểm riêng, nhưng số liệu đo được có thể dùng làm bằng chứng cho phần phân tích trong `REPORT.md`.
 
 ## Trừ điểm
 

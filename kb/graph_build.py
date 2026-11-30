@@ -7,6 +7,7 @@
         only ENTITY_TYPES and RELATIONS below are accepted; every triple must carry an evidence
         quote that really occurs in the page (cheap anti-hallucination check)
   (c) derived        computed from (a)+(b): Entity -MENTIONED_IN-> Page, Page -RELATED-> Page
+  (stretch) similar  Entity -SIMILAR_TO-> Entity of the same type that co-occur on the same pages
 
     python -m kb.graph_build --no-llm      # layer (a) only, instant
     python -m kb.graph_build               # all layers (~110 strong calls, cached)
@@ -141,8 +142,24 @@ def derived_layer(g: nx.MultiDiGraph, min_shared: int = 2) -> None:
     raise NotImplementedError("TODO(Part 5): MENTIONED_IN from llm edges, RELATED from shared neighbours")
 
 
+# --------------------------------------------------------- stretch: similar layer
+def similar_layer(g: nx.MultiDiGraph, min_jaccard: float = 0.5, min_pages: int = 3) -> int:
+    """Stretch goal (not graded by tests): Entity -SIMILAR_TO-> Entity, both directions.
+
+    Two Symbol/Entity nodes of the SAME type are similar when they appear on overlapping sets of
+    pages: Jaccard(pages(a), pages(b)) >= min_jaccard, and each appears on >= min_pages pages.
+    pages(x) = sources of MENTIONS edges into x  ∪  targets of MENTIONED_IN edges out of x.
+    Edge attributes: relation="SIMILAR_TO", layer="similar", weight=round(jaccard, 2), source="similar".
+    Returns the number of similar pairs (each pair adds two edges).
+    Only runs with `python -m kb.graph_build --similar`, so the default graph stays unchanged.
+    """
+    # Part 5 — TODO: (stretch) Jaccard of the page sets of same-type concepts
+    raise NotImplementedError("TODO(Part 5): (stretch) Jaccard of the page sets of same-type concepts")
+
+
 # ------------------------------------------------------------------- build
-def build(use_llm: bool = True, limit: int | None = None) -> tuple[nx.MultiDiGraph, dict]:
+def build(use_llm: bool = True, limit: int | None = None,
+          similar: bool = False) -> tuple[nx.MultiDiGraph, dict]:
     pages = load_pages()[:limit] if limit else load_pages()
     g = nx.MultiDiGraph()
     llm.reset_usage()
@@ -150,6 +167,8 @@ def build(use_llm: bool = True, limit: int | None = None) -> tuple[nx.MultiDiGra
     if use_llm:
         llm_layer(g, pages)
     derived_layer(g)
+    if similar:
+        similar_layer(g)
     u = llm.reset_usage()
     save(g)
     stats = {"nodes": g.number_of_nodes(), "edges": g.number_of_edges(),
@@ -185,6 +204,7 @@ if __name__ == "__main__":
     ap = argparse.ArgumentParser()
     ap.add_argument("--no-llm", action="store_true", help="deterministic + derived layers only")
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--similar", action="store_true", help="stretch: add SIMILAR_TO edges")
     args = ap.parse_args()
-    _, stats = build(use_llm=not args.no_llm, limit=args.limit)
+    _, stats = build(use_llm=not args.no_llm, limit=args.limit, similar=args.similar)
     print(json.dumps(stats, indent=2))

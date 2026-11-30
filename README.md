@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <img alt="Python" src="https://img.shields.io/badge/python-3.10%2B-5a46a8?style=flat-square">
+  <img alt="Python" src="https://img.shields.io/badge/python-3.11%2B-5a46a8?style=flat-square">
   <img alt="Lab" src="https://img.shields.io/badge/lab-~5%20gi%E1%BB%9D-1b1f4b?style=flat-square">
   <img alt="Corpus" src="https://img.shields.io/badge/corpus-Graph%20Nexus%20110%20trang-2f8f5b?style=flat-square">
   <img alt="Benchmark" src="https://img.shields.io/badge/benchmark-6%20h%E1%BB%87%20th%E1%BB%91ng%20%C3%97%2025%20c%C3%A2u-f2a541?style=flat-square">
@@ -32,13 +32,58 @@ Một agent chỉ trả lời tốt được khi nó **tìm đúng và đủ** n
 | `graph` | Knowledge graph 3 lớp → GraphRAG (seed → mở rộng k-hop → văn bản hoá) | `kb/graph_build.py`, `kb/graph_rag.py` |
 | `hybrid` | GraphRAG + chunk BM25 | `kb/graph_rag.py --hybrid` |
 
+```mermaid
+flowchart LR
+    RAW[("📚 data/raw/*.md<br/>110 trang tài liệu")]
+
+    subgraph CHUNK["🔎 Nhánh 1 · Chunk retrieval"]
+        direction LR
+        C1["✂️ chunking"] --> C2["BM25 + embedding<br/>gộp bằng RRF"]
+    end
+
+    subgraph WIKI["📖 Nhánh 2 · Compiled wiki"]
+        direction LR
+        W1["📝 page notes<br/><i>model fast</i>"] --> W2["🧩 topic compile<br/><i>model strong</i>"] --> W3["22 trang chủ đề<br/>+ phát hiện mâu thuẫn"]
+    end
+
+    subgraph KG["🕸️ Nhánh 3 · Knowledge graph 3 lớp"]
+        direction LR
+        G1["deterministic<br/>section · link · API"] --> G3["derived<br/>MENTIONED_IN · RELATED"]
+        G2["LLM triples<br/>có evidence"] --> G3
+        G3 --> G4[("graph.json")]
+        G5["✨ SIMILAR_TO<br/><i>stretch</i>"] -.-> G4
+    end
+
+    RAW --> CHUNK & WIKI & KG
+
+    CB(["⚪ closed_book<br/>không retrieval"])
+    FLAT(["🔵 flat<br/>top-k → trả lời 1 lần"])
+    AG(["🟣 agentic<br/>search → judge → open / follow"])
+    WK(["🟢 wiki<br/>đọc trang chủ đề"])
+    GR(["🟠 graph<br/>seed → k-hop → văn bản hoá"])
+    HY(["🔴 hybrid<br/>graph + chunk"])
+
+    CHUNK --> FLAT & AG
+    WIKI --> WK
+    KG --> GR
+    CHUNK & KG --> HY
+
+    Q[/"❓ 25 câu hỏi"/] --> BENCH
+    BENCH{{"📊 benchmark.py<br/>judge · recall · latency · cost"}}
+    CB & FLAT & AG & WK & GR & HY --> BENCH
+    BENCH --> OUT[["📄 out/benchmark.md<br/>→ REPORT.md của bạn"]]
+
+    classDef src fill:#fef3c7,stroke:#d97706,color:#000
+    classDef sys fill:#e0e7ff,stroke:#4f46e5,color:#000
+    classDef eval fill:#dcfce7,stroke:#16a34a,color:#000
+    classDef stretch fill:#f3f4f6,stroke:#9ca3af,stroke-dasharray:4 3,color:#374151
+    class RAW,Q src
+    class CB,FLAT,AG,WK,GR,HY sys
+    class BENCH,OUT eval
+    class G5 stretch
 ```
-data/raw/*.md ──► chunking ──► BM25/RRF ──► flat ─────────────┐
-      │                          └──► agentic loop (judge) ───┤
-      ├──► page notes (fast) ──► topic compile (strong) ──► wiki ─┤──► benchmark.py
-      └──► KG: deterministic + LLM triples + derived ──► GraphRAG ─┘    (judge, recall,
-                                                                         latency, cost)
-```
+
+> Không thấy sơ đồ? GitHub, VS Code (extension Markdown Preview Mermaid) và Obsidian đều vẽ được khối `mermaid`.
 
 Sau lab, bạn trả lời được bằng số liệu của chính mình: **khi nào graph/wiki đáng tiền index, khi nào flat RAG là đủ.**
 
@@ -224,7 +269,8 @@ Báo cáo gồm: accuracy, gold-page recall, latency, số lời gọi LLM, toke
 1. Hệ thống nào thắng ở từng loại câu? Vì sao (dẫn chứng bằng 1–2 câu cụ thể)?
 2. Gold-page recall có giải thích được accuracy không? Có trường hợp recall cao mà vẫn sai không?
 3. Tính điểm hoà vốn: sau bao nhiêu câu hỏi thì chi phí index của wiki/graph được bù bằng tiết kiệm token lúc hỏi (hoặc không bao giờ)?
-4. Judge cùng model với generator: thiên lệch nào có thể xảy ra? Kiểm tra tay 5 câu và báo tỉ lệ đồng ý với judge.
+4. Judge cùng model với generator: thiên lệch nào có thể xảy ra (tự ưu tiên câu trả lời của chính mình, ưu tiên câu dài; xem Zheng et al. 2023, Panickssery et al. 2024)? Kiểm tra tay 5 câu và báo tỉ lệ đồng ý với judge.
+5. Với 25 câu, chênh lệch bao nhiêu điểm % là có ý nghĩa? Tính khoảng tin cậy 95% bằng bootstrap: lấy mẫu lại 25 câu có hoàn lại 1000 lần từ bảng điểm từng câu, tính hiệu accuracy giữa hai hệ thống ở mỗi lần, lấy phân vị 2,5% và 97,5%. Khoảng chứa 0 nghĩa là chưa đủ bằng chứng hệ thống nào hơn.
 
 ---
 
@@ -241,15 +287,25 @@ Báo cáo gồm: accuracy, gold-page recall, latency, số lời gọi LLM, toke
 - **Cập nhật tăng dần:** sửa một trang trong `data/raw/`, chỉ biên dịch lại các chủ đề và triple bị ảnh hưởng; đo chi phí so với build lại toàn bộ.
 - **Entity resolution:** gộp `map mode` / `Map Mode` / `setMapMode` bằng embedding; đo ảnh hưởng tới GraphRAG.
 - **Judge độc lập:** chấm lại bằng model khác họ, tính Cohen's κ giữa hai judge.
+- **So với thước đo có sẵn:** chấm lại một hệ thống bằng các chỉ số của RAGAS (faithfulness, context recall) và so với judge 0/0,5/1 của lab: hai cách có xếp hạng giống nhau không?
+- **Global summaries (bonus +5 trong Rubric):** GraphRAG gốc mạnh ở câu hỏi bao quát toàn corpus nhờ tóm tắt cộng đồng (community summaries; xem chế độ Global search trong tài liệu Microsoft GraphRAG). Gom cộng đồng bằng `networkx.community.louvain_communities`, tóm tắt mỗi cộng đồng, rồi đo trên các câu `aggregation` có sẵn (không sửa `questions.json`).
+- **Cạnh `SIMILAR_TO` (nâng cao, gợi ý từ dạng "sản phẩm tương tự giữa các ngân hàng"):** hoàn thiện `similar_layer()` trong `kb/graph_build.py` — nối hai Symbol/Entity **cùng loại** khi tập trang chứa chúng có Jaccard ≥ 0,5 (mỗi bên xuất hiện ≥ 3 trang), rồi `python -m kb.graph_build --similar`. Có thể dùng sẵn `networkx.jaccard_coefficient` hoặc `networkx.adamic_adar_index` trên đồ thị hai phía thực thể–trang. Lấy mẫu 20 cạnh và tự gán đúng/sai để ước lượng precision; thay đồng xuất hiện bằng cosine embedding của mô tả (`EMBED_MODEL`) và so sánh; chạy lại `graph`/`hybrid` trên nhóm `multi_hop + cross_component` để xem cạnh mới giúp hay gây nhiễu (nhớ thêm `SIMILAR_TO` vào bộ lọc facts trong `graph_rag.py` nếu muốn dùng nó làm bằng chứng). Không có test chấm tự động cho phần này.
 - **Vietnamese queries:** dùng `question_vi` trong `questions.json` — BM25 tiếng Anh xử lý ra sao? Thử query rewriting.
 
 
 ## Tài liệu tham khảo
 
 - Joren et al., *Sufficient Context: A New Lens on Retrieval Augmented Generation Systems*, ICLR 2025 — arXiv:2411.06037
-- Edge et al., *From Local to Global: A Graph RAG Approach to Query-Focused Summarization* — arXiv:2404.16130
+- Edge et al., *From Local to Global: A Graph RAG Approach to Query-Focused Summarization* — arXiv:2404.16130; tài liệu Microsoft GraphRAG (Local / Global / DRIFT search) — microsoft.github.io/graphrag
+- Guo et al., *LightRAG: Simple and Fast Retrieval-Augmented Generation* — arXiv:2410.05779
+- Gutiérrez et al., *From RAG to Memory: Non-Parametric Continual Learning for Large Language Models* (HippoRAG 2) — arXiv:2502.14802
+- Han et al., *RAG vs. GraphRAG: A Systematic Evaluation and Key Insights* — arXiv:2502.11371
+- Xiang et al., *When to use Graphs in RAG: A Comprehensive Analysis for Graph Retrieval-Augmented Generation* (GraphRAG-Bench) — arXiv:2506.05690
 - Singh et al., *Agentic Retrieval-Augmented Generation: A Survey on Agentic RAG* — arXiv:2501.09136
 - A. Karpathy, *LLM Wiki* (gist) — gist.github.com/karpathy/442a6bf555914893e9891c11519de94f
+- Zheng et al., *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* — arXiv:2306.05685
+- Panickssery et al., *LLM Evaluators Recognize and Favor Their Own Generations* — arXiv:2404.13076
+- Es et al., *RAGAS: Automated Evaluation of Retrieval Augmented Generation* — arXiv:2309.15217
 - Robertson & Zaragoza, *The Probabilistic Relevance Framework: BM25 and Beyond* (2009)
 - Cormack et al., *Reciprocal Rank Fusion outperforms Condorcet and individual Rank Learning Methods*, SIGIR 2009
 - Slide *Phase 2 – Day 17* của khoá học

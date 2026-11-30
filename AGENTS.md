@@ -20,7 +20,7 @@ This repo is the **student starter** for AI20K K5 Day 17, Track 3 (Agent Knowled
 
 ## Facts
 
-- Python 3.10+. Offline tests: `pytest -q` (the LLM is stubbed; no key or network needed).
+- Python 3.11+. Offline tests: `pytest -q` (the LLM is stubbed; no key or network needed).
 - Corpus: 110 pre-crawled markdown pages in `data/raw/`, from a fictional SDK site made for this lab.
 - Systems benchmarked: `closed_book`, `flat`, `agentic`, `wiki`, `graph`, `hybrid`; 25 questions in `data/questions.json`.
 - All LLM calls are cached in `out/cache/llm_cache.jsonl`; reruns are free.

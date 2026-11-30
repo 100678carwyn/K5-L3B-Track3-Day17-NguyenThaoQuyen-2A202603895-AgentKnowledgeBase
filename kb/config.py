@@ -43,8 +43,8 @@ WORKERS = int(os.getenv("WORKERS", "4"))
 # USD per 1M tokens (input, output) used only for the cost estimate in the report.
 # Defaults are placeholders: set the real prices of your provider in .env.
 PRICE = {
-    "strong": (float(os.getenv("PRICE_STRONG_IN", "3")), float(os.getenv("PRICE_STRONG_OUT", "15"))),
-    "fast": (float(os.getenv("PRICE_FAST_IN", "1")), float(os.getenv("PRICE_FAST_OUT", "5"))),
+    "strong": (float(os.getenv("PRICE_STRONG_IN", "2")), float(os.getenv("PRICE_STRONG_OUT", "10"))),
+    "fast": (float(os.getenv("PRICE_FAST_IN", "0.10")), float(os.getenv("PRICE_FAST_OUT", "0.50"))),
 }
 
 for _d in (RAW_DIR, WIKI_DIR, OUT, CACHE_DIR):

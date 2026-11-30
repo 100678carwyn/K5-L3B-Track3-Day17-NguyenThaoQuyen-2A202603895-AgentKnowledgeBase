@@ -145,6 +145,18 @@ Nhờ bước (2) lớp derived vẫn có `RELATED` khi chạy `--no-llm` (chỉ
 
 ---
 
+<details><summary>Hint 4 (nâng cao) — SIMILAR_TO từ đồng xuất hiện</summary>
+
+```python
+# pages(x) = {u for u -MENTIONS-> x}  ∪  {p for x -MENTIONED_IN-> p}
+# group nodes by g.nodes[x]["type"], keep those with len(pages(x)) >= min_pages
+# for each pair (a, b) in a group: jac = |pages(a) & pages(b)| / |pages(a) | pages(b)|
+# jac >= min_jaccard -> add SIMILAR_TO both directions, layer="similar", weight=round(jac, 2)
+```
+
+Bạn sẽ thấy những cặp như `Chart.arrange ~ Combo.close`: hai symbol cùng xuất hiện trên một trang liệt kê API chứ không hề giống nhau. Đó là giới hạn của tín hiệu đồng xuất hiện; hãy đo precision trước khi đưa cạnh này vào GraphRAG.
+</details>
+
 ## Part 6 — GraphRAG
 
 <details><summary>Hint 1 — Khớp nhãn dài trước</summary>

@@ -132,9 +132,17 @@ def _cache_key(model: str, system: str, prompt: str, max_tokens: int) -> str:
 
 
 # ------------------------------------------------------------------------ providers
+THINKING_FLOOR = int(os.getenv("LLM_MIN_MAX_TOKENS", "2048"))
+
+
 def _anthropic(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
     base = os.getenv("ANTHROPIC_BASE_URL", "https://api.anthropic.com").rstrip("/")
-    body = {"model": model, "max_tokens": max_tokens, "temperature": 0,
+    # No temperature/top_p: Claude 5.x models reject non-default sampling parameters (HTTP 400),
+    # so repeated runs are not guaranteed to be identical. The response cache keeps reruns stable.
+    # Sonnet/Haiku 5.5 think by default and thinking tokens count against max_tokens, so a small
+    # cap (judge calls use 200-300) can cut the answer off. The floor applies to the request only;
+    # the cache key keeps the caller's value, so cached answers stay valid.
+    body = {"model": model, "max_tokens": max(max_tokens, THINKING_FLOOR),
             "system": system, "messages": [{"role": "user", "content": prompt}]}
     req = urllib.request.Request(
         base + "/v1/messages", data=json.dumps(body).encode(), method="POST",
@@ -149,11 +157,13 @@ def _anthropic(model: str, system: str, prompt: str, max_tokens: int) -> tuple[s
 def _bedrock(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
     import boto3  # optional dependency, only needed for this provider
 
+    # Claude 5.5 models on Bedrock are served through the Mantle Messages endpoint with "anthropic."
+    # model IDs; older models work through Converse as below. No temperature, as in _anthropic.
     client = boto3.client("bedrock-runtime", region_name=os.getenv("AWS_REGION", "us-east-1"))
     resp = client.converse(
         modelId=model, system=[{"text": system}],
         messages=[{"role": "user", "content": [{"text": prompt}]}],
-        inferenceConfig={"maxTokens": max_tokens, "temperature": 0})
+        inferenceConfig={"maxTokens": max(max_tokens, THINKING_FLOOR)})
     text = "".join(c.get("text", "") for c in resp["output"]["message"]["content"])
     return text, resp["usage"]["inputTokens"], resp["usage"]["outputTokens"]
 
@@ -163,7 +173,8 @@ def _openai(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str,
 
     client = OpenAI(base_url=os.getenv("OPENAI_BASE_URL") or None)
     resp = client.chat.completions.create(
-        model=model, max_tokens=max_tokens, temperature=0,
+        # Newer OpenAI models take max_completion_tokens and reject a custom temperature.
+        model=model, max_completion_tokens=max_tokens,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": prompt}])
     u = resp.usage
     return resp.choices[0].message.content or "", u.prompt_tokens, u.completion_tokens

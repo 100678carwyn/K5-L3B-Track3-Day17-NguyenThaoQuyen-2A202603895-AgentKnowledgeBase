@@ -1,4 +1,4 @@
-"""Part 4 — Enrichment + compiled wiki ("LLM wiki", Karpathy 2025).
+"""Part 4 — Enrichment + compiled wiki ("LLM wiki", Karpathy 2026).
 
 RAG re-discovers knowledge at every question. A compiled wiki does the reading ONCE:
 

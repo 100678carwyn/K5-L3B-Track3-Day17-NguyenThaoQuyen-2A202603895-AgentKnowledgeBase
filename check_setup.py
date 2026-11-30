@@ -45,8 +45,8 @@ def co_thu_vien(mod: str) -> bool:
 def main() -> None:
     """Chạy các kiểm tra và thoát với mã 1 nếu có mục thiếu."""
     print("Kiểm tra môi trường Day 17 · Track 3 — Agent Knowledge Base")
-    tot = kiem(f"Python {sys.version_info.major}.{sys.version_info.minor} (cần 3.10+)",
-               sys.version_info >= (3, 10), "cài Python 3.10 trở lên")
+    tot = kiem(f"Python {sys.version_info.major}.{sys.version_info.minor} (cần 3.11+)",
+               sys.version_info >= (3, 11), "cài Python 3.11 trở lên (3.10 hết hỗ trợ từ 10/2026)")
     for mod in ("networkx", "numpy", "pytest"):
         tot &= kiem(f"thư viện {mod}", co_thu_vien(mod), "pip install -r requirements.txt")
 
