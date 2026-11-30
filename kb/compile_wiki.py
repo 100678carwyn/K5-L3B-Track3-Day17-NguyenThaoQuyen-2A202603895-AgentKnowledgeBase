@@ -176,7 +176,11 @@ def build(limit: int | None = None) -> dict:
     stats = {"pages": len(pages), "topics": len(jobs), "duplicates": len(dup), "conflict_lines": len(lint),
              "calls": u.calls, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
              "llm_seconds": round(u.seconds, 1), "cost_usd": round(u.cost_usd(), 4)}
-    _save_index_cost("wiki", stats)
+    if limit:
+        print(f"  WARNING: data/wiki now covers only {len(pages)} pages (smoke test, cost not recorded). "
+              "Run `python -m kb.compile_wiki` without --limit before the benchmark.")
+    else:
+        _save_index_cost("wiki", stats)
     return stats
 
 

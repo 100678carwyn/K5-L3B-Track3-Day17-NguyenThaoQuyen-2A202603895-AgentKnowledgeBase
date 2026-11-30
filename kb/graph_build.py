@@ -176,9 +176,12 @@ def build(use_llm: bool = True, limit: int | None = None,
              "relations": dict(Counter(d["relation"] for *_, d in g.edges(data=True)).most_common()),
              "calls": u.calls, "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
              "llm_seconds": round(u.seconds, 1), "cost_usd": round(u.cost_usd(), 4)}
-    if use_llm:
+    if use_llm and not limit:
         from .compile_wiki import _save_index_cost
         _save_index_cost("graph", stats)
+    if limit:
+        print(f"  WARNING: out/graph.json now holds only {len(pages)} pages (smoke test, cost not recorded). "
+              "Run `python -m kb.graph_build` without --limit before graph_rag or the benchmark.")
     return g, stats
 
 
