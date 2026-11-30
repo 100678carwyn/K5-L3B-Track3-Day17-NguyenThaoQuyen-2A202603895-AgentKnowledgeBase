@@ -182,7 +182,7 @@ Ba tool cho sẵn: `search`, `open_page` (cả trang, cắt ở `PAGE_CHARS`), `
 python -m kb.agentic_rag "Can I use the 3D view together with map mode?"
 ```
 
-**Checkpoint 3:** in trace (`steps`) cho 3 câu: một câu dừng ngay bước 1, một câu phải `follow_links`, một câu unanswerable (q24/q25). Agentic tốn thêm bao nhiêu lời gọi LLM so với flat?
+**Checkpoint 3:** in trace (`steps`) cho 3 câu: một câu dừng ngay bước 1, một câu phải `follow_links`, một câu unanswerable (q24/q25). Agentic tốn thêm bao nhiêu lời gọi LLM so với flat? Ghi chú: Pi-Serini (Hsu, Yang & Lin 2026) cho thấy BM25 được tinh chỉnh tốt, đủ độ sâu truy hồi, cộng một agent có tool `search`/`browse`/`read` đã đủ mạnh cho deep research, nên đừng vội kết luận cần embedding trước khi thử tăng `k` hoặc chỉnh BM25.
 
 ---
 
@@ -290,6 +290,9 @@ Báo cáo gồm: accuracy, gold-page recall, latency, số lời gọi LLM, toke
 - **So với thước đo có sẵn:** chấm lại một hệ thống bằng các chỉ số của RAGAS (faithfulness, context recall) và so với judge 0/0,5/1 của lab: hai cách có xếp hạng giống nhau không?
 - **Global summaries (bonus +5 trong Rubric):** GraphRAG gốc mạnh ở câu hỏi bao quát toàn corpus nhờ tóm tắt cộng đồng (community summaries; xem chế độ Global search trong tài liệu Microsoft GraphRAG). Gom cộng đồng bằng `networkx.community.louvain_communities`, tóm tắt mỗi cộng đồng, rồi đo trên các câu `aggregation` có sẵn (không sửa `questions.json`).
 - **Cạnh `SIMILAR_TO` (nâng cao, gợi ý từ dạng "sản phẩm tương tự giữa các ngân hàng"):** hoàn thiện `similar_layer()` trong `kb/graph_build.py` — nối hai Symbol/Entity **cùng loại** khi tập trang chứa chúng có Jaccard ≥ 0,5 (mỗi bên xuất hiện ≥ 3 trang), rồi `python -m kb.graph_build --similar`. Có thể dùng sẵn `networkx.jaccard_coefficient` hoặc `networkx.adamic_adar_index` trên đồ thị hai phía thực thể–trang. Lấy mẫu 20 cạnh và tự gán đúng/sai để ước lượng precision; thay đồng xuất hiện bằng cosine embedding của mô tả (`EMBED_MODEL`) và so sánh; chạy lại `graph`/`hybrid` trên nhóm `multi_hop + cross_component` để xem cạnh mới giúp hay gây nhiễu (nhớ thêm `SIMILAR_TO` vào bộ lọc facts trong `graph_rag.py` nếu muốn dùng nó làm bằng chứng). Không có test chấm tự động cho phần này.
+- **Contextual BM25:** trước khi lập chỉ mục, nhờ fast model viết 1–2 câu ngữ cảnh (50–100 token) đặt trước mỗi chunk (kỹ thuật *Contextual Retrieval* của Anthropic; họ báo giảm 49% lỗi top-20 khi kết hợp với embedding, số đo nội bộ, các đánh giá độc lập cho mức tăng nhỏ hơn). So gold-page recall của `heading_chunks` có và không có ngữ cảnh; breadcrumb sẵn có đã là một dạng ngữ cảnh rẻ, vậy LLM thêm được gì?
+- **Baseline nhồi cả corpus:** corpus khoảng 490 KB (cỡ 120K token), dưới ngưỡng 200K token mà Anthropic gợi ý có thể đưa thẳng toàn bộ vào prompt (kèm prompt caching) thay vì RAG. Chạy thử trên 5 câu bằng model có cửa sổ đủ lớn và so accuracy, chi phí, độ trễ với flat. Khi nào RAG vẫn đáng làm?
+- **GraphRAG "lười":** LazyGraphRAG (Microsoft) bỏ bước LLM lúc lập chỉ mục, chỉ dùng cụm danh từ + đồng xuất hiện (giống lớp (a)+(c) của lab) và dời lời gọi LLM sang lúc hỏi. Chạy `graph`/`hybrid` trên đồ thị `--no-llm` và so với đồ thị đầy đủ: lớp LLM đáng bao nhiêu điểm so với ~110 lời gọi strong?
 - **Vietnamese queries:** dùng `question_vi` trong `questions.json` — BM25 tiếng Anh xử lý ra sao? Thử query rewriting.
 
 
@@ -301,6 +304,9 @@ Báo cáo gồm: accuracy, gold-page recall, latency, số lời gọi LLM, toke
 - Gutiérrez et al., *From RAG to Memory: Non-Parametric Continual Learning for Large Language Models* (HippoRAG 2) — arXiv:2502.14802
 - Han et al., *RAG vs. GraphRAG: A Systematic Evaluation and Key Insights* — arXiv:2502.11371
 - Xiang et al., *When to use Graphs in RAG: A Comprehensive Analysis for Graph Retrieval-Augmented Generation* (GraphRAG-Bench) — arXiv:2506.05690
+- Hsu, Yang & Lin, *Rethinking Agentic Search with Pi-Serini: Is Lexical Retrieval Sufficient?* — arXiv:2605.10848
+- Anthropic, *Introducing Contextual Retrieval* (2024) — anthropic.com/research/contextual-retrieval
+- Edge, Trinh & Larson, *LazyGraphRAG: Setting a new standard for quality and cost* (Microsoft Research blog, 11/2024)
 - Singh et al., *Agentic Retrieval-Augmented Generation: A Survey on Agentic RAG* — arXiv:2501.09136
 - A. Karpathy, *LLM Wiki* (gist) — gist.github.com/karpathy/442a6bf555914893e9891c11519de94f
 - Zheng et al., *Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena* — arXiv:2306.05685
