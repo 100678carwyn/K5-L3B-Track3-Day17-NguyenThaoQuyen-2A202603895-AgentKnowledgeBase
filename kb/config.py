@@ -25,12 +25,12 @@ def _load_dotenv() -> None:
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue
-        key, _, value = line.partition("=")
-        value = value.lstrip()
+        key, _, raw = line.partition("=")
+        value = raw.lstrip()
         if value[:1] in ("'", '"') and value[0] in value[1:]:
             value = value[1:value.index(value[0], 1)]          # quoted: keep everything inside, '#' included
-        elif value.startswith("#"):
-            value = ""                                         # "KEY= # comment" means empty
+        elif value.startswith("#") and raw[:1].isspace():
+            value = ""                                         # "KEY= # comment" means empty; "KEY=#x" is "#x"
         else:
             value = re.split(r"\s#", value, maxsplit=1)[0].strip()   # unquoted: drop " # comment", keep x#y
         os.environ.setdefault(key.strip(), value)

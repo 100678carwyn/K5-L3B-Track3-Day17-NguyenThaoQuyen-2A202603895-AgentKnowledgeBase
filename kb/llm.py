@@ -187,7 +187,7 @@ def _claude_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[
         ["claude", "-p", "--model", model, "--output-format", "text", "--tools", ""],
         input=full, capture_output=True, text=True, timeout=300)
     if out.returncode != 0:
-        raise RuntimeError(f"claude -p failed: {out.stderr[-400:]}")
+        raise RuntimeError(f"claude -p failed (exit {out.returncode}): {(out.stderr or out.stdout).strip()[-400:]}")
     text = out.stdout.strip()
     return text, approx_tokens(full), approx_tokens(text)
 
@@ -202,7 +202,7 @@ def _codex_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[s
              "-c", "model_reasoning_effort=low", "-o", last.name, "-"],
             input=full, capture_output=True, text=True, timeout=600, cwd=tempfile.gettempdir())
         if out.returncode != 0:
-            raise RuntimeError(f"codex exec failed: {out.stderr[-400:]}")
+            raise RuntimeError(f"codex exec failed (exit {out.returncode}): {(out.stderr or out.stdout).strip()[-400:]}")
         text = open(last.name).read().strip()
     return text, approx_tokens(full), approx_tokens(text)
 
