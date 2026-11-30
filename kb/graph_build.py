@@ -178,6 +178,10 @@ def build(use_llm: bool = True, limit: int | None = None,
              "llm_seconds": round(u.seconds, 1), "cost_usd": round(u.cost_usd(), 4)}
     if use_llm and not limit:
         from .compile_wiki import _save_index_cost
+        if not u.calls:                     # every triple came from out/triples.jsonl: keep the cost that
+            prev = _load_index_costs().get("graph", {})          # was paid when they were extracted
+            stats.update({k: prev[k] for k in ("calls", "input_tokens", "output_tokens", "llm_seconds", "cost_usd")
+                          if k in prev})
         _save_index_cost("graph", stats)
     if limit:
         print(f"  WARNING: out/graph.json now holds only {len(pages)} pages (smoke test, cost not recorded). "
@@ -185,8 +189,18 @@ def build(use_llm: bool = True, limit: int | None = None,
     return g, stats
 
 
+def _load_index_costs() -> dict:
+    path = config.OUT / "index_costs.json"
+    return json.loads(path.read_text()) if path.exists() else {}
+
+
+# node-link JSON names the edge endpoints "source"/"target" by default, which would overwrite the
+# edge attribute source=<page slug> on save and drop it on load. Store the endpoints under other keys.
+_ENDPOINTS = {"source": "from", "target": "to"}
+
+
 def save(g: nx.MultiDiGraph) -> None:
-    data = nx.node_link_data(g, edges="edges")
+    data = nx.node_link_data(g, edges="edges", **_ENDPOINTS)
     (config.OUT / "graph.json").write_text(json.dumps(data, ensure_ascii=False))
     flat = nx.MultiDiGraph()
     for n, d in g.nodes(data=True):
@@ -200,7 +214,11 @@ def load() -> nx.MultiDiGraph:
     path = config.OUT / "graph.json"
     if not path.exists():
         raise SystemExit("out/graph.json missing: run `python -m kb.graph_build` first")
-    return nx.node_link_graph(json.loads(path.read_text()), directed=True, multigraph=True, edges="edges")
+    data = json.loads(path.read_text())
+    if data["edges"] and "from" not in data["edges"][0]:
+        raise SystemExit("out/graph.json uses the old format, which lost each edge's source page: rerun "
+                         "`python -m kb.graph_build` (extracted triples are cached, so no new LLM calls)")
+    return nx.node_link_graph(data, directed=True, multigraph=True, edges="edges", **_ENDPOINTS)
 
 
 if __name__ == "__main__":

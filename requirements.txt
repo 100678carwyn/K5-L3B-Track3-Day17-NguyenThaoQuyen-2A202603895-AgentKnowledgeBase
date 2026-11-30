@@ -1,5 +1,5 @@
 # Core (Python >= 3.11; 3.10 reached end of life in October 2026)
-networkx>=3.2
+networkx>=3.4
 numpy>=1.26
 pytest>=8.3
 # LLM providers — install only the one you use

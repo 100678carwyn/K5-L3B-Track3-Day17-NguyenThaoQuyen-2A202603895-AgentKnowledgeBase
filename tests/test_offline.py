@@ -185,6 +185,16 @@ def test_derived_layer_related_and_mentioned_in():
     assert not any(r == "RELATED" and "page:c" in (u, v) for u, v, r in rels)
 
 
+
+def test_save_load_keeps_edge_source(tmp_path, monkeypatch):
+    from kb import config, graph_build
+    monkeypatch.setattr(config, "OUT", tmp_path)
+    g = nx.MultiDiGraph()
+    g.add_edge("sym:Chart.layout", "ent:fixed nodes", relation="IGNORES", layer="llm", source="b", evidence="...")
+    graph_build.save(g)
+    (u, v, d), = graph_build.load().edges(data=True)
+    assert (u, v, d["source"], d["relation"]) == ("sym:Chart.layout", "ent:fixed nodes", "b", "IGNORES")
+
 # ------------------------------------------------------------------ Part 6: GraphRAG
 def test_expand_respects_hops_and_skips_structure():
     from kb.graph_rag import expand
