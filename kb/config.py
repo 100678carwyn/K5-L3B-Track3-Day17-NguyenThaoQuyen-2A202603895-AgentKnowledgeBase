@@ -1,0 +1,51 @@
+"""Paths and environment settings shared by every module."""
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA = ROOT / "data"
+RAW_DIR = DATA / "raw"            # Part 1: one markdown file per crawled page
+WIKI_DIR = DATA / "wiki"          # Part 4: compiled knowledge packages
+OUT = ROOT / "out"                # graphs, benchmark results, caches
+CACHE_DIR = OUT / "cache"
+
+SITE_ROOT = "https://dark-kazansky.github.io/graph-nexus-docs/"
+SITE_START = SITE_ROOT + "site/index.html"
+
+
+def _load_dotenv() -> None:
+    """Minimal .env loader so the lab needs no python-dotenv dependency."""
+    env = ROOT / ".env"
+    if not env.exists():
+        return
+    for line in env.read_text().splitlines():
+        line = line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, _, value = line.partition("=")
+        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_dotenv()
+
+# LLM_PROVIDER: anthropic | bedrock | openai (any OpenAI-compatible endpoint) | claude-cli | codex-cli | stub
+LLM_PROVIDER = os.getenv("LLM_PROVIDER", "anthropic").lower()
+MODEL_STRONG = os.getenv("MODEL_STRONG", "claude-sonnet-5-5")   # answer, extraction, compile
+MODEL_FAST = os.getenv("MODEL_FAST", "claude-haiku-5-5")        # judge, tagging, seeding
+# Optional embeddings (OpenAI-compatible). Empty = BM25 only.
+EMBED_MODEL = os.getenv("EMBED_MODEL", "")
+
+# Parallel LLM calls during indexing and benchmarking (lower it if you hit rate limits).
+WORKERS = int(os.getenv("WORKERS", "4"))
+
+# USD per 1M tokens (input, output) used only for the cost estimate in the report.
+# Defaults are placeholders: set the real prices of your provider in .env.
+PRICE = {
+    "strong": (float(os.getenv("PRICE_STRONG_IN", "3")), float(os.getenv("PRICE_STRONG_OUT", "15"))),
+    "fast": (float(os.getenv("PRICE_FAST_IN", "1")), float(os.getenv("PRICE_FAST_OUT", "5"))),
+}
+
+for _d in (RAW_DIR, WIKI_DIR, OUT, CACHE_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
