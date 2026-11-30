@@ -182,14 +182,19 @@ def _openai(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str,
 
 def _claude_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
     # The CLI has no temperature/max_tokens flags; token counts are approximated.
-    full = f"<system>\n{system}\n</system>\n\n{prompt}"
+    # --system-prompt replaces Claude Code's coding-agent prompt: without it the model, given no
+    # context (closed_book), answers with grep tool calls over the lab folder instead of text.
+    # Running in the temp dir keeps the lab's own files and instructions out of the session.
+    import tempfile
+
     out = subprocess.run(
-        ["claude", "-p", "--model", model, "--output-format", "text", "--tools", ""],
-        input=full, capture_output=True, text=True, timeout=300)
+        ["claude", "-p", "--model", model, "--output-format", "text", "--tools", "",
+         "--system-prompt", system],
+        input=prompt, capture_output=True, text=True, timeout=300, cwd=tempfile.gettempdir())
     if out.returncode != 0:
         raise RuntimeError(f"claude -p failed (exit {out.returncode}): {(out.stderr or out.stdout).strip()[-400:]}")
     text = out.stdout.strip()
-    return text, approx_tokens(full), approx_tokens(text)
+    return text, approx_tokens(system + prompt), approx_tokens(text)
 
 
 def _codex_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
