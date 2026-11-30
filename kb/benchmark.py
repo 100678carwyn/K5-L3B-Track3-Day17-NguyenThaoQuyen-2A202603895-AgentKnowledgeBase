@@ -87,7 +87,11 @@ def run_one(system: str, fn, q: dict) -> dict:
             "score": verdict["score"], "reason": verdict["reason"], "error": error,
             "latency_s": round(latency, 2), "llm_seconds": round(u.seconds, 2), "calls": u.calls,
             "input_tokens": u.input_tokens, "output_tokens": u.output_tokens,
-            "cost_usd": round(u.cost_usd(), 5), "steps": out.get("steps"),
+            "cost_usd": round(u.cost_usd(), 5),
+            # USD per 1M tokens (in, out) for the tiers this run used, so the report states the
+            # prices the cost was computed with rather than whatever .env holds at report time.
+            "price": {t: list(config.PRICE[t]) for t, (tin, tout) in u.by_tier.items() if tin or tout},
+            "steps": out.get("steps"),
             "context_tokens": out.get("context_tokens")}
 
 
@@ -122,6 +126,25 @@ def _fmt(x, pct=False, nd=2):
     return f"{100 * x:.0f}%" if pct else f"{x:.{nd}f}"
 
 
+def _price_line(rows) -> str:
+    """One line naming the prices the rows were costed at; flags tiers priced inconsistently."""
+    seen = defaultdict(set)
+    for r in rows:
+        if "price" not in r:
+            seen["?"].add(None)
+        for tier, p in (r.get("price") or {}).items():
+            seen[tier].add(None if p is None else tuple(p))
+    parts = []
+    for tier in ("strong", "fast"):
+        if tier in seen:
+            vals = sorted(("not recorded" if v is None else f"{v[0]:g} / {v[1]:g}") for v in seen[tier])
+            parts.append(f"{tier} {' and '.join(vals)}" + (" (MIXED: costs not comparable)" if len(vals) > 1 else ""))
+    line = "prices (USD per 1M tokens in / out, as recorded per row): " + (" · ".join(parts) or "none")
+    if "?" in seen:
+        line += " · some rows have no recorded price"
+    return line
+
+
 def report() -> str:
     if not RESULTS.exists():
         raise SystemExit("no results yet: run `python -m kb.benchmark` first")
@@ -135,6 +158,7 @@ def report() -> str:
     lines = ["# Benchmark results", "",
              f"{len({r['id'] for r in latest.values()})} questions · generator = MODEL_STRONG "
              f"(`{config.MODEL_STRONG}`) · judge = same model, judge cost excluded", "",
+             _price_line(latest.values()), "",
              "| system | accuracy | gold-page recall | latency (s) | LLM calls | tokens in / out | cost / q (USD) | errors |",
              "|---|---|---|---|---|---|---|---|"]
     for s in order:
@@ -161,7 +185,8 @@ def report() -> str:
     for qid in sorted({r["id"] for r in latest.values()}):
         typ = next(r["type"] for r in latest.values() if r["id"] == qid)
         lines.append(f"| {qid} | {typ} | " + " | ".join(_fmt(latest.get((s, qid), {}).get("score"), nd=1) for s in order) + " |")
-    lines += ["", "Prices come from PRICE_* in .env (placeholders unless you set them). "
+    lines += ["", "Prices come from PRICE_* in .env at run time (placeholders unless you set them); "
+              "indexing cost is priced when the index is built. "
               "Latency = max(wall time, recorded LLM time): cache hits replay the original call latency."]
     text = "\n".join(lines) + "\n"
     REPORT.write_text(text)
