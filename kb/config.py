@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,7 +26,12 @@ def _load_dotenv() -> None:
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, _, value = line.partition("=")
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        value = value.strip()
+        if value[:1] in ("'", '"') and value[0] in value[1:]:
+            value = value[1:value.index(value[0], 1)]          # quoted: keep everything inside, '#' included
+        else:
+            value = re.split(r"\s+#", value, maxsplit=1)[0].strip()   # unquoted: drop "  # comment"
+        os.environ.setdefault(key.strip(), value)
 
 
 _load_dotenv()
