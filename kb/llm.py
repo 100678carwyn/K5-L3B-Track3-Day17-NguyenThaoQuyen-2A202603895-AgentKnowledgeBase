@@ -7,6 +7,8 @@ Providers (LLM_PROVIDER in .env):
   anthropic  - Anthropic Messages API (ANTHROPIC_API_KEY, optional ANTHROPIC_BASE_URL)
   bedrock    - AWS Bedrock Converse (AWS_BEARER_TOKEN_BEDROCK or normal AWS creds, AWS_REGION)
   openai     - any OpenAI-compatible endpoint (OPENAI_API_KEY, optional OPENAI_BASE_URL)
+  deepseek   - DeepSeek API, e.g. deepseek-flash (DEEPSEEK_API_KEY, optional DEEPSEEK_BASE_URL,
+               DEEPSEEK_THINKING=disabled|enabled)
   claude-cli - local `claude -p` (instructor dry runs; slow, no exact token counts)
   codex-cli  - local `codex exec` (instructor dry runs; slow, no exact token counts)
   stub       - deterministic fake used by tests/test_offline.py
@@ -180,6 +182,29 @@ def _openai(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str,
     return resp.choices[0].message.content or "", u.prompt_tokens, u.completion_tokens
 
 
+def _deepseek(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
+    """DeepSeek Chat Completions (OpenAI format) over plain HTTP, no extra dependency.
+
+    deepseek-flash thinks by default and the chain of thought counts against max_tokens, so a
+    judge call capped at 200-300 tokens can come back empty. DEEPSEEK_THINKING=disabled (default)
+    turns thinking off; set it to "enabled" to compare. As in _anthropic, no temperature.
+    """
+    base = os.getenv("DEEPSEEK_BASE_URL", "https://api.deepseek.com").rstrip("/")
+    thinking = os.getenv("DEEPSEEK_THINKING", "disabled").lower()
+    body = {"model": model, "stream": False,
+            "max_tokens": max_tokens if thinking == "disabled" else max(max_tokens, THINKING_FLOOR),
+            "thinking": {"type": thinking},
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}]}
+    req = urllib.request.Request(
+        base + "/chat/completions", data=json.dumps(body).encode(), method="POST",
+        headers={"Authorization": f"Bearer {os.environ['DEEPSEEK_API_KEY']}",
+                 "content-type": "application/json"})
+    with urllib.request.urlopen(req, timeout=180) as resp:
+        data = json.loads(resp.read())
+    u = data["usage"]
+    return data["choices"][0]["message"].get("content") or "", u["prompt_tokens"], u["completion_tokens"]
+
+
 def _claude_cli(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, int, int]:
     # The CLI has no temperature/max_tokens flags; token counts are approximated.
     # --system-prompt replaces Claude Code's coding-agent prompt: without it the model, given no
@@ -221,7 +246,7 @@ def _stub(model: str, system: str, prompt: str, max_tokens: int) -> tuple[str, i
     return text, approx_tokens(system + prompt), approx_tokens(text)
 
 
-_PROVIDERS = {"anthropic": _anthropic, "bedrock": _bedrock, "openai": _openai,
+_PROVIDERS = {"anthropic": _anthropic, "bedrock": _bedrock, "openai": _openai, "deepseek": _deepseek,
               "claude-cli": _claude_cli, "codex-cli": _codex_cli, "stub": _stub}
 
 
@@ -231,7 +256,10 @@ def chat(prompt: str, system: str = "You are a helpful assistant.", tier: str = 
     """Single-turn completion. `tier` is 'strong' or 'fast' (see .env)."""
     provider = os.getenv("LLM_PROVIDER", config.LLM_PROVIDER).lower()
     model = config.MODEL_STRONG if tier == "strong" else config.MODEL_FAST
-    key = _cache_key(f"{provider}:{model}", system, prompt, max_tokens)
+    tag = f"{provider}:{model}"
+    if provider == "deepseek" and os.getenv("DEEPSEEK_THINKING", "disabled").lower() != "disabled":
+        tag += ":thinking"      # thinking and non-thinking answers must not share cache rows
+    key = _cache_key(tag, system, prompt, max_tokens)
     cache = _load_cache()
     use_cache = use_cache and os.getenv("LLM_NO_CACHE", "") != "1"
     u = usage()

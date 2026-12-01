@@ -118,6 +118,7 @@ Provider (`LLM_PROVIDER` trong `.env`):
 | `anthropic` (mặc định) | `ANTHROPIC_API_KEY` |
 | `bedrock` | `AWS_BEARER_TOKEN_BEDROCK` hoặc AWS credentials, `pip install boto3` |
 | `openai` | `OPENAI_API_KEY`, tuỳ chọn `OPENAI_BASE_URL` (vLLM, Ollama, OpenRouter… đều được) |
+| `deepseek` | `DEEPSEEK_API_KEY`, model `deepseek-flash`; tuỳ chọn `DEEPSEEK_THINKING=disabled\|enabled` (mặc định tắt) |
 | `stub` | Không gọi mạng; chỉ dùng cho test |
 
 Hai tầng model: `MODEL_STRONG` (trả lời, trích triple, biên dịch wiki, chấm điểm) và `MODEL_FAST` (judge retrieval, ghi chú trang). **Mọi lệnh gọi LLM được cache** trong `out/cache/llm_cache.jsonl`: chạy lại miễn phí, cache hit vẫn báo latency gốc. `WORKERS` điều khiển số lời gọi song song.
