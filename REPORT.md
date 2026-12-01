@@ -4,7 +4,7 @@
 
 ## 0. Đọc repo (mục 0.1)
 
-1. **Vì sao công bằng:** mọi hệ thống đều gọi chung `llm.chat()` (`kb/llm.py`), cùng client, cùng model theo tier và cùng `max_tokens`. Câu trả lời cuối do cùng hàm `flat_rag.generate()` với cùng `ANSWER_SYSTEM` sinh ra. Vì vậy chênh lệch accuracy chỉ đến từ *context* mà mỗi hệ thống đưa vào. Cache theo hash nội dung giúp chạy lại cho kết quả ổn định, và cache hit vẫn tính lại latency gốc. **Token của thread song song:** `llm.imap()` cho mỗi worker một bộ đếm `Usage` riêng (thread-local). Khi worker xong, `_merge()` cộng bộ đếm đó vào `Usage` của thread gọi (parent), có `_lock` bảo vệ. Nhờ vậy chi phí index và benchmark không bị mất phần chạy song song.
+1. **Vì sao công bằng:** mọi hệ thống đều gọi chung `llm.chat()` (`kb/llm.py`) với cùng model theo tier và `max_tokens`, và câu trả lời cuối do cùng `flat_rag.generate()` sinh ra. Vì vậy chênh lệch accuracy chỉ đến từ *context*. Cache theo hash giúp chạy lại ổn định; cache hit vẫn tính lại latency gốc. **Token của thread song song:** `llm.imap()` cho mỗi worker một `Usage` riêng (thread-local); khi xong, `_merge()` cộng vào `Usage` của thread gọi, có `_lock` bảo vệ, nên chi phí không bị mất phần chạy song song.
 2. **Metadata:** `url`, `title`, `section`, `prev`, `next`, `links`, `symbols` (frontmatter), sau đó là phần markdown.
    - `next` dùng cho cạnh `NEXT` (Part 5) và được tool `follow_links` liệt kê như "(next page)" (Part 3). `prev` chỉ được crawl lưu lại, không có module nào dùng.
    - `links` dùng cho tool `follow_links` (Part 3) và cạnh `LINKS_TO` (Part 5, sau đó GraphRAG đi theo ở Part 6).
@@ -35,9 +35,9 @@
 
 **Nhận xét.** Corpus có ba đặc điểm gây khó cho retrieval theo chunk.
 
-1. *Trùng lặp:* khoảng 31% số trang là cặp js/react gần y hệt. Top-k vì vậy dễ bị chiếm bởi hai chunk giống nhau. Ngược lại, những cặp khác nhau đúng ở chi tiết cần trả lời (`migration`, q14) lại dễ khiến mô hình trả lời nhầm phiên bản.
-2. *Thông tin rải nhiều trang:* ví dụ `Chart.load` nằm ở 12 trang. Độ dài trang cũng lệch cực đoan: trang API hơn 6 000 từ, cắt ra thì các chunk mất ngữ cảnh; trang examples chỉ khoảng 20 từ, gần như không có tín hiệu cho BM25.
-3. *Mâu thuẫn:* `features-chart-export` hướng dẫn dùng option `fonts` để nhúng font và nói `chart.export` cũng hỗ trợ PDF. Trong khi đó `features-pdf-export` ghi PDF chỉ dùng Helvetica, không nhúng font, không cần `fonts`. Nếu chỉ lấy được một chunk thì không phát hiện được mâu thuẫn này (q11).
+1. *Trùng lặp:* ~31% trang là cặp js/react gần y hệt, nên top-k dễ bị hai chunk giống nhau chiếm. Cặp khác nhau đúng ở chi tiết cần hỏi (`migration`, q14) lại dễ làm mô hình trả lời nhầm phiên bản.
+2. *Thông tin rải nhiều trang:* `Chart.load` nằm ở 12 trang; trang API dài hơn 6 000 từ (cắt ra mất ngữ cảnh) còn trang examples chỉ ~20 từ (gần như không có tín hiệu cho BM25).
+3. *Mâu thuẫn:* `features-chart-export` bảo dùng option `fonts` và `chart.export` hỗ trợ PDF, còn `features-pdf-export` ghi PDF chỉ dùng Helvetica, không cần `fonts`. Chỉ lấy một chunk thì không thấy mâu thuẫn (q11).
 
 ## 2. Chunking, BM25, flat RAG
 
@@ -64,7 +64,7 @@ Các câu còn lại (14 câu single-hop/aggregation) đều 1/1 ở cả hai ch
 | MRR (chunk gold đầu tiên) | 0.862 | **0.946** |
 | Số trang khác nhau trong top-6 | 3.7 | 3.3 |
 
-`heading` thắng nhẹ về recall, nhờ q11: chunk `PDF Export > …` lọt vào top-6, còn `fixed` thì không. Chênh lệch rõ hơn ở MRR: 0.95 so với 0.86, tức gold page thường đứng hạng 1. Ví dụ với câu "How do I check WebGL support?", `heading` xếp đúng section `WebGL > How to check if your environment supports WebGL` ở hạng 1. Đổi lại, chunk nhỏ khiến nhiều chunk của cùng một trang chiếm top-6, nên `heading` chỉ có 3.3 trang khác nhau so với 3.7 của `fixed`. Đây là lý do cả hai cùng trượt ở các câu multi-hop/cross-component (q09, q10, q18): trang thứ hai không có chỗ trong top-6.
+`heading` thắng nhẹ về recall nhờ q11 (chunk `PDF Export > …` lọt top-6, `fixed` thì không) và rõ hơn về MRR (0.95 so với 0.86). Đổi lại, chunk nhỏ khiến nhiều chunk cùng trang chiếm top-6 (3.3 trang khác nhau so với 3.7), nên cả hai cùng trượt ở q09, q10, q18: trang thứ hai không có chỗ.
 
 **Vì sao breadcrumb và tokenizer tách `camelCase` giúp BM25?**
 
@@ -97,27 +97,21 @@ Agentic tốn thêm khoảng 1.4 lời gọi LLM, gấp khoảng 2.3 lần token
 - **Gold-page recall@pages:** agentic 0.920, flat 0.935, tức agentic thấp hơn flat. Lý do là judge của `deepseek-flash` dễ dãi: chấp nhận "sufficient" khi mới có một nửa bằng chứng.
 - **q09, q10:** dừng sớm nhưng hợp lý, vì một trang (`basics-map-mode`, `features-3d-view`) đã chứa đủ ý trả lời.
 - **q11 là lỗi thật:** judge thấy PDFKit trên trang `third-party-libraries` nên kết luận đủ, không đi tìm trang `features-pdf-export` (trang nói ngược lại). Kết quả là câu trả lời "Yes, PDFKit" bỏ mất mâu thuẫn. Flat (k=6) lại có cả 3 trang gold.
-- **Bật thinking cũng không đổi kết quả:** thử `DEEPSEEK_THINKING=enabled` trên q06, q09, q10, q11, q18, q23, judge vẫn dừng ở bước 1 với recall như cũ.
-- **Điểm agentic làm tốt:** từ chối đúng ở cả q24 và q25 (flat cũng vậy) và ghi lại được tín hiệu `sufficient=False` để có thể *selective generation*.
-- **Hướng cải thiện rẻ hơn thêm embedding** (đúng tinh thần Pi-Serini): tăng `k` của search ban đầu từ 4 lên 6 hoặc hơn, và viết prompt judge chặt hơn cho câu dạng "does X need Y".
+- **Điểm agentic làm tốt:** từ chối đúng ở cả q24 và q25 (flat cũng vậy) và ghi lại được tín hiệu `sufficient=False`.
 
 ## 4. Compiled wiki
 
 Wiki gồm 22 bài theo chủ đề và 16 trang trùng (đúng 16 cặp `timeline-react-*` → `timeline-js-*` đã đếm ở mục 1). `_lint.md` có 24 dòng, trong đó 19 dòng chứa `CONFLICT`. Năm dòng còn lại chỉ là câu kiểu "None found" có chữ *conflict*, nhưng vẫn bị `build()` gom vào lint vì nó lọc mọi dòng có chữ "conflict".
 
 **Mâu thuẫn thật, đã kiểm tra trên trang gốc:**
-- **PDF export** (dòng trích nguyên văn, bài `export`): *"CONFLICT: The PDF writer is built into Nexus so no extra dependency needs to be installed, imported or loaded [graph-nexus-features-pdf-export] vs using PDF chart export requires importing PDFKit and optionally SVG-to-PDFKit as third-party plugins [graph-nexus-about-security]…"* Đúng: `features-pdf-export.md:20` ghi *"None. The PDF writer is built into Nexus…"*; `about-security.md:27` ghi *"Using PDF chart export requires importing PDFKit…"*; `integrations-third-party-libraries.md:25` ghi *"PDF export uses PDFKit…"*. Đây chính là mâu thuẫn của q11.
-- **Obfuscation** (`build-typescript`, `dependencies-security`): `best-practices-obfuscation-requirements` bắt buộc che mã nguồn, file phải lớn hơn ít nhất 20%, không deploy source map. Ngược lại `timeline-js-obfuscation-requirements.md:12` ghi *"ships readable ES-module source and does not require obfuscation…"*. Đúng là mâu thuẫn, dù có thể hai trang nói về hai sản phẩm khác nhau (SDK chính và Timeline).
-- **Leaflet** (`dependencies-security`): `site.md:94` ghi Leaflet *"ships inside the package and loads only when you switch a chart to a map"*. Trong khi đó `basics-map-mode.md:22` ghi *"you need to load Leaflet.js into the page"* và `about-security` ghi *"requires importing Leaflet"*. Đúng.
-- **Chữ hoa** `'lensScrollbar'` (`targetType`) và `'lensScrollBar'` (`dragType`) trong `timeline-js-migration.md:41-42`: lệch thật, nhưng rất nhỏ.
+- **PDF export** (bài `export`): dòng `CONFLICT:` đặt `features-pdf-export.md:20` (*"None. The PDF writer is built into Nexus…"*) cạnh `about-security.md:27` (*"Using PDF chart export requires importing PDFKit…"*) và `integrations-third-party-libraries.md:25` (*"PDF export uses PDFKit…"*). Đúng, đây là mâu thuẫn của q11.
+- **Obfuscation:** `best-practices-obfuscation-requirements` bắt buộc che mã nguồn, còn `timeline-js-obfuscation-requirements.md:12` ghi *"does not require obfuscation…"*. Đúng là mâu thuẫn, dù có thể hai trang nói về hai sản phẩm khác nhau.
+- **Leaflet:** `site.md:94` ghi Leaflet *"ships inside the package"*, còn `basics-map-mode.md:22` ghi *"you need to load Leaflet.js into the page"*. Đúng.
+- **Chữ hoa** `lensScrollbar` / `lensScrollBar` trong `timeline-js-migration.md:41-42`: lệch thật nhưng rất nhỏ.
 
-**Dương tính giả hoặc quá yếu (không tính là mâu thuẫn):**
-- `troubleshooting`: callback bị deprecate nhưng *"still be able to use callbacks for the full lifecycle of Nexus 7.x"*, nên không mâu thuẫn.
-- `rendering-performance`: mặc định 'auto' và mặc định WebGL. 'auto' chọn WebGL khi có thể, nên không mâu thuẫn.
-- `combos`, `map-mode` (tile wrapping), `graph-analysis`: so một trang có nhắc với một trang không nhắc tới. Thiếu thông tin không phải là mâu thuẫn.
-- `getting-started` (tên biến global UMD trước/sau 6.10): khác phiên bản, không phải mâu thuẫn.
+**Dương tính giả (không tính là mâu thuẫn):** `troubleshooting` (callback deprecate nhưng vẫn dùng được suốt Nexus 7.x), `rendering-performance` ('auto' chọn WebGL khi có thể), `combos`/`map-mode`/`graph-analysis` (một trang nhắc, một trang không nhắc: thiếu thông tin không phải mâu thuẫn), `getting-started` (khác phiên bản 6.10).
 
-Tóm lại, khoảng 4 mâu thuẫn thật nằm trong 19 dòng `CONFLICT`. Mâu thuẫn quan trọng nhất (PDF) xuất hiện ở 2 bài wiki, và nhờ đó `wiki` là hệ thống duy nhất được 1 điểm ở q11 (mục 7). Ví dụ `--ask "Does PDF export in Nexus require any third-party library?"` trả về *"The sources contradict each other on this…"*, có trích cả hai phía.
+Tóm lại, khoảng 4 mâu thuẫn thật trong 19 dòng `CONFLICT`. Mâu thuẫn PDF có ở 2 bài wiki, nên `wiki` là hệ thống duy nhất được 1 điểm ở q11 (mục 7); `--ask "Does PDF export in Nexus require any third-party library?"` trả *"The sources contradict each other on this…"* kèm cả hai phía.
 
 **Chi phí index wiki** (`out/index_costs.json`): 122 lời gọi (100 fast cho ghi chú trang mới + 22 strong để biên dịch; 10 trang ghi chú đã có từ lần chạy thử `--limit 10`), 203 891 token vào / 61 904 token ra, 386 s thời gian LLM, **$0.1355**.
 
@@ -151,12 +145,12 @@ Chi phí lớp LLM: 110 lời gọi strong, 118 855 / 61 143 token, **$0.109**.
   - **Top-6 của flat:** `integrations-third-party-libraries`, `about-security`, `basics-architecture`, `graph-nexus`, `features-chart-export`, `features-pdf-export`. Cũng 3/3 gold; hai bên chỉ khác nhau một trang.
   - Dù có đủ hai phía, cả graph lẫn flat đều trả lời "Yes, PDFKit…" mà không nêu mâu thuẫn (0.5 điểm). Vấn đề nằm ở generator, không phải ở retrieval.
   - Seed `ent:library` và `ent:nexus` là nhiễu: nhãn quá chung chung nhưng vẫn khớp từ trong câu hỏi.
-- **Bỏ hub cut-off** (`HUB_DEGREE` = ∞): subgraph tăng lên **500 node / 1 361 cạnh** và chạm tới **97/110 trang** (gần như cả corpus). Context lại *giữ nguyên y hệt*, vì `textualize` chỉ giữ top 40 fact theo `_edge_score` và top 6 trang, nên câu trả lời không đổi. Hub cut-off không giúp tăng chất lượng ở câu này, nhưng giữ subgraph nhỏ gấp đôi. Nếu bộ xếp hạng fact kém hơn, các node hub như `page:site` và `obj:Chart` sẽ tràn vào context.
-- **Lưu ý về độ ổn định:** với câu "Can I use the 3D view together with map mode?", fact `map mode -[IGNORES]-> view3d` đứng đầu context. Lần gọi đầu, `deepseek-flash` lại trả "does not cover this"; gọi lại với cùng context thì trả đúng. Generator không ổn định giữa các lần gọi, nên một lần chạy (có cache) chưa đủ để kết luận chắc chắn.
+- **Bỏ hub cut-off** (`HUB_DEGREE` = ∞): subgraph tăng lên 500 node / 1 361 cạnh, chạm 97/110 trang. Context vẫn y hệt vì `textualize` chỉ giữ top 40 fact và 6 trang, nên hub cut-off ở đây chỉ giữ subgraph nhỏ hơn chứ không đổi câu trả lời.
+- **Độ ổn định:** với "Can I use the 3D view together with map mode?", fact `map mode -[IGNORES]-> view3d` đứng đầu context nhưng lần gọi đầu generator vẫn trả "does not cover this"; gọi lại thì đúng. Một lần chạy có cache chưa đủ kết luận chắc.
 
 ## 7. Benchmark
 
-Dán bảng chính từ `out/benchmark.md`:
+Bảng chính từ `out/benchmark.md`:
 
 25 câu · generator = judge = `deepseek-flash` · giá $0.30 / $1.20 per 1M token (giá peak thật của DeepSeek, cho cả hai tier).
 
@@ -213,15 +207,13 @@ Chi phí index một lần: wiki $0.1355 (122 lời gọi), graph $0.109 (110 l�
    Chỉ có đủ bằng chứng rằng flat hơn graph, hơn wiki và hơn closed_book. Agentic − flat và flat − hybrid có cận dưới đúng bằng 0, tức là chưa phân biệt được: chênh lệch dưới khoảng 6–10 điểm % là chưa có ý nghĩa với 25 câu.
 
 **Giới hạn của kết quả:**
-- Chỉ 25 câu, chạy 1 lần; mọi lời gọi đều cache nên chạy lại vẫn ra đúng mẫu đó.
-- Generator không ổn định giữa các lần gọi (xem mục 6).
-- Judge cùng model với generator và chưa được hiệu chỉnh: 4/5 đồng ý trên một mẫu tay rất nhỏ.
-- Giá là giá thật của DeepSeek nhưng dùng mức peak, nên nếu chạy ngoài giờ cao điểm thì chi phí thực chỉ bằng một nửa.
-- Latency của flat và agentic là latency gốc được phát lại từ cache (chạy lần đầu ở Part 3).
-- Gold page chỉ là một nhãn: có câu (q09, q10) mà một trang không phải gold đã đủ để trả lời.
+- Chỉ 25 câu, chạy 1 lần (cache nên chạy lại ra đúng mẫu đó); generator không ổn định giữa các lần gọi (mục 6).
+- Judge cùng model với generator, chưa hiệu chỉnh: chỉ kiểm tay 5 câu.
+- Giá lấy từ `PRICE_*` trong `.env` của tôi, không phải số đo độc lập. Latency của flat và agentic là latency gốc phát lại từ cache.
+- Gold page chỉ là một nhãn: q09, q10 có trang không phải gold vẫn đủ để trả lời.
 
 ## 8. Khuyến nghị
 
-> *"Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn **flat RAG (BM25 + heading chunk) làm mặc định, cộng một compiled wiki chạy offline làm bước lint mâu thuẫn**, vì…"*
+> *Với một bộ tài liệu SDK thật của công ty, tôi sẽ chọn **flat RAG (BM25 + heading chunk) làm mặc định, cộng một compiled wiki chạy offline làm bước lint mâu thuẫn**, vì lí do sau: *
 
 Flat đạt 96% accuracy với chi phí thấp nhất ($0.0004/câu, 1 lời gọi, 1.4 s). Agentic chỉ hơn 2 điểm (khoảng tin cậy [0, +6]) nhưng tốn gấp 2.4 lần số lời gọi và gấp 2 lần latency, nên chỉ đáng dùng như đường dự phòng cho câu tổng hợp (q07). Wiki và graph không bao giờ hoà vốn so với flat về chi phí, và kém flat có ý nghĩa thống kê (−20 và −12 điểm). Tuy vậy, wiki là hệ thống duy nhất phát hiện được mâu thuẫn PDF (q11) và tìm ra 3 mâu thuẫn thật khác (obfuscation, Leaflet, lensScrollbar). Lợi ích này có giá trị cho *đội viết tài liệu* hơn là cho từng câu hỏi. Vì vậy tôi sẽ chạy wiki/lint định kỳ ($0.14 một lần) để sửa tài liệu, và nếu cần thì đưa dòng `CONFLICT:` liên quan vào context của flat. Trước khi bỏ tiền vào embedding hoặc GraphRAG, tôi sẽ thử tăng `k` và làm judge của agentic chặt hơn, đúng tinh thần Pi-Serini.
